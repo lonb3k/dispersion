@@ -6,14 +6,13 @@ solve the basket identity for rho. Cached to data/implied_snapshot_<date>.csv.
 """
 from __future__ import annotations
 
-from datetime import date
-
 import numpy as np
 import pandas as pd
 
 from .correlation import ANN, implied_correlation
 from .data import load_prices, next_earnings, option_chain
 from .options import clean_chain, skew_metrics
+from .sessions import quote_session
 from .universe import DATA_DIR
 
 MIN_QUOTED = 30  # below this many quoted chains a fresh snapshot is not trusted
@@ -29,11 +28,15 @@ def atm_iv(ticker: str, target_days: int) -> dict:
             "days": info["days"], "spot": info["spot"], "stale": bool(info["stale"]), "n_quotes": len(cleaned)}
 
 
+def _stale(table: pd.DataFrame) -> bool:
+    return bool(table["stale"].astype(float).mean() > 0.5) if "stale" in table else False
+
+
 def implied_snapshot(weights: pd.DataFrame, target_days: int = 30, offline: bool = False,
                      progress=None, force: bool = False) -> tuple[pd.DataFrame, dict]:
     """Returns (per-name table, summary). Summary has index_iv, rho_implied, avg_single_iv, dispersion.
-    A same-day snapshot file is reused unless `force=True` (chains take about two minutes to read)."""
-    today = date.today().isoformat()
+    A same-session snapshot file is reused unless `force=True` (chains take about two minutes to read)."""
+    today = quote_session().date().isoformat()
     path = DATA_DIR / f"implied_snapshot_{today}_{target_days}d.csv"
     if offline and not path.exists():  # fall back on the latest committed snapshot for this tenor
         older = sorted(DATA_DIR.glob(f"implied_snapshot_*_{target_days}d.csv"))
@@ -57,11 +60,15 @@ def implied_snapshot(weights: pd.DataFrame, target_days: int = 30, offline: bool
         quoted = int(table["atm_iv"].notna().sum())
         spy_ok = bool(table.loc[table["ticker"] == "SPY", "atm_iv"].notna().any())
         if quoted >= MIN_QUOTED and spy_ok:
-            table.to_csv(path, index=False)
+            saved = pd.read_csv(path) if path.exists() else None
+            if saved is not None and _stale(table) and not _stale(saved):  # read before the open: the evening's quotes are better
+                table = saved
+            else:
+                table.to_csv(path, index=False)
         else:
             # Yahoo returned almost nothing (rate limit on shared runners, or chains read off-hours):
             # keep the last good snapshot instead of saving and using an empty one
-            older = sorted(p for p in DATA_DIR.glob(f"implied_snapshot_*_{target_days}d.csv") if p != path)
+            older = sorted(DATA_DIR.glob(f"implied_snapshot_*_{target_days}d.csv"))
             if not older:
                 raise RuntimeError(f"only {quoted} chains quoted and no earlier snapshot to fall back on")
             path, today = older[-1], older[-1].stem.split("_")[2]

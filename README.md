@@ -168,6 +168,7 @@ Black-76 round-trips price to IV and recovers the forward and ATM vol from a syn
 CBOE print next to it, in `data/implied_corr_history.csv`. `.github/workflows/snapshot.yml`
 runs it on weekdays after the US close. Over time this gives a tracking record of the
 replication and a 90-day implied correlation that the CBOE does not publish.
+Each row carries the date of the market session its quotes come from, not the day the job ran.
 
 ## Data
 

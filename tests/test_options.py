@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 
 from dispersion import options as o
+from dispersion.sessions import quote_session
 
 
 def test_implied_vol_round_trip():
@@ -22,6 +23,6 @@ def test_atm_from_flat_chain():
             p = o.black76_price(F, K, t, 0.25, typ == "call", disc)
             rows.append({"strike": K, "type": typ, "bid": p * 0.99, "ask": p * 1.01, "last": p, "iv_yahoo": np.nan, "volume": 1, "openInterest": 1})
     chain = pd.DataFrame(rows)
-    cleaned, info = o.clean_chain(chain, spot, pd.Timestamp.today().normalize() + pd.Timedelta(days=30))
+    cleaned, info = o.clean_chain(chain, spot, quote_session() + pd.Timedelta(days=30))
     assert abs(info["forward"] - F) < 0.05
     assert abs(o.skew_metrics(cleaned)["atm_iv"] - 25) < 0.05

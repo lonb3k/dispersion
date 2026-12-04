@@ -19,3 +19,13 @@ def test_only_closed_sessions_are_kept():
 
 def test_empty_frame_passes_through():
     assert completed_sessions(pd.DataFrame(columns=["Close"])).empty
+
+
+def test_quotes_belong_to_the_session_they_were_made_in():
+    from dispersion.sessions import quote_session
+    at = lambda t: f"{quote_session(pd.Timestamp(t, tz='UTC').tz_convert('America/New_York')):%Y-%m-%d}"
+    assert at("2026-12-05 03:30") == "2026-12-04"   # Friday's evening run, started after midnight UTC
+    assert at("2026-12-04 11:04") == "2026-12-03"   # before the open
+    assert at("2026-12-02 17:29") == "2026-12-02"   # in session
+    assert at("2026-12-07 04:00") == "2026-12-04"   # Sunday night in New York
+    assert at("2026-11-27 04:17") == "2026-11-25"   # Thanksgiving
